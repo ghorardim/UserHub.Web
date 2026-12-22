@@ -1,0 +1,40 @@
+
+# Build files
+bin/
+obj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# VS Code
+.vscode/
+
+# macOS
+.DS_Store
+
+# Logs
+*.log
+
+# User-specific settings
+appsettings.Development.json
+
+# Environment secrets
+.env
+.env.*
+
+# Publish output
+publish/
+
+# Database files
+*.mdf
+*.ldf
+*.bak
+*.db
+*.sqlite
+*.sqlite3
+
+# SQL Server backups
+Backups/
+DatabaseBackups/
