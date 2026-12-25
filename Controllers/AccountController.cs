@@ -94,6 +94,9 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
+            user.LastLoginAt = DateTime.UtcNow;
+            await _userManager.UpdateAsync(user);
+            
             return RedirectToAction("Index", "Home");
         }
 
