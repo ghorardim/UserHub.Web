@@ -1,7 +1,9 @@
-
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using UserHub.Web.Models;
+using UserHub.Web.Services;
 using UserHub.Web.ViewModels;
 
 namespace UserHub.Web.Controllers;
@@ -10,13 +12,19 @@ public class AccountController : Controller
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly IAccountEmailSender _emailSender;
+    private readonly ILogger<AccountController> _logger;
 
     public AccountController(
         UserManager<ApplicationUser> userManager,
-        SignInManager<ApplicationUser> signInManager)
+        SignInManager<ApplicationUser> signInManager,
+        IAccountEmailSender emailSender,
+        ILogger<AccountController> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
+        _emailSender = emailSender;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -34,33 +42,97 @@ public class AccountController : Controller
             return View(model);
         }
 
+        var normalizedEmail = model.Email.Trim();
         var user = new ApplicationUser
         {
-            FullName = model.FullName,
-            UserName = model.Email,
-            Email = model.Email,
+            FullName = model.FullName.Trim(),
+            UserName = normalizedEmail,
+            Email = normalizedEmail,
             EmailConfirmed = false,
-            IsBlocked = false
+            Status = UserStatus.Unverified,
+            CreatedAt = DateTime.UtcNow
         };
 
-        var result = await _userManager.CreateAsync(user, model.Password);
-
-        if (result.Succeeded)
+        try
         {
-            TempData["SuccessMessage"] =
-                "Registration successful! Please check your email for confirmation.";
+            var result = await _userManager.CreateAsync(user, model.Password);
 
-            return RedirectToAction("Register");
+            if (!result.Succeeded)
+            {
+                foreach (var error in result.Errors)
+                {
+                    ModelState.AddModelError(string.Empty, error.Description);
+                }
+
+                return View(model);
+            }
+
+            var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+            var confirmationLink = Url.Action(
+                nameof(ConfirmEmail),
+                "Account",
+                new { userId = user.Id, token },
+                Request.Scheme
+            ) ?? string.Empty;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _emailSender.SendConfirmationEmailAsync(user.Email!, confirmationLink);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to send confirmation email to {Email}", user.Email);
+                }
+            });
+
+            TempData["SuccessMessage"] = "Registration successful! Please check your email to confirm your account.";
+            return RedirectToAction(nameof(Register));
         }
-
-        foreach (var error in result.Errors)
+        catch (DbUpdateException ex) when (IsUniqueEmailViolation(ex))
         {
-            ModelState.AddModelError(string.Empty, error.Description);
+            ViewData["InfoMessage"] = "An account with this email already exists.";
+            return View(model);
         }
-
-        return View(model);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> ConfirmEmail(string? userId, string? token)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(token))
+        {
+            TempData["ErrorMessage"] = "Invalid confirmation link.";
+            return RedirectToAction(nameof(Login));
+        }
+
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user == null)
+        {
+            TempData["ErrorMessage"] = "User account was not found.";
+            return RedirectToAction(nameof(Login));
+        }
+
+        var result = await _userManager.ConfirmEmailAsync(user, token);
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = "Email confirmation failed or the link expired.";
+            return RedirectToAction(nameof(Login));
+        }
+
+        if (user.Status != UserStatus.Blocked)
+        {
+            user.Status = UserStatus.Active;
+            await _userManager.UpdateAsync(user);
+            TempData["SuccessMessage"] = "Email confirmed. Your account is now active.";
+        }
+        else
+        {
+            TempData["InfoMessage"] = "Email confirmed, but your account remains blocked.";
+        }
+
+        return RedirectToAction(nameof(Login));
+    }
 
     [HttpGet]
     public IActionResult Login()
@@ -77,9 +149,10 @@ public class AccountController : Controller
             return View(model);
         }
 
-        var user = await _userManager.FindByEmailAsync(model.Email);
+        var normalizedEmail = model.Email.Trim();
+        var user = await _userManager.FindByEmailAsync(normalizedEmail);
 
-        if (user == null || user.IsBlocked)
+        if (user == null || user.Status == UserStatus.Blocked)
         {
             ModelState.AddModelError(string.Empty, "Invalid email or password.");
             return View(model);
@@ -95,16 +168,13 @@ public class AccountController : Controller
         if (result.Succeeded)
         {
             user.LastLoginAt = DateTime.UtcNow;
+            user.LastActivityAt = DateTime.UtcNow;
             await _userManager.UpdateAsync(user);
-            
+
             return RedirectToAction("Index", "Home");
         }
 
-        ModelState.AddModelError(
-            string.Empty,
-            "Invalid email or password."
-        );
-
+        ModelState.AddModelError(string.Empty, "Invalid email or password.");
         return View(model);
     }
 
@@ -113,8 +183,22 @@ public class AccountController : Controller
     public async Task<IActionResult> Logout()
     {
         await _signInManager.SignOutAsync();
-
         return RedirectToAction("Index", "Home");
     }
 
+    private static bool IsUniqueEmailViolation(DbUpdateException ex)
+    {
+        Exception? current = ex;
+        while (current != null)
+        {
+            if (current is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
+            {
+                return true;
+            }
+
+            current = current.InnerException;
+        }
+
+        return false;
+    }
 }
