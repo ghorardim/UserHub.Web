@@ -152,18 +152,29 @@ public class AccountController : Controller
         var normalizedEmail = model.Email.Trim();
         var user = await _userManager.FindByEmailAsync(normalizedEmail);
 
-        if (user == null || user.Status == UserStatus.Blocked)
+        if (user == null)
         {
             ModelState.AddModelError(string.Empty, "Invalid email or password.");
             return View(model);
         }
 
+        if (user != null && user.Status == UserStatus.Blocked)
+        {
+            ModelState.AddModelError(string.Empty, "Your account is blocked. Please contact an administrator.");
+            return View(model);
+        }
+
         var result = await _signInManager.PasswordSignInAsync(
-            user,
-            model.Password,
-            model.RememberMe,
-            lockoutOnFailure: false
-        );
+            userName: user?.UserName ?? model.Email,
+            password: model.Password,
+            isPersistent: model.RememberMe,
+            lockoutOnFailure: true);
+
+        if (result.IsLockedOut)
+        {
+            ModelState.AddModelError(string.Empty, "Your account is currently locked or blocked.");
+            return View(model);
+        }
 
         if (result.Succeeded)
         {

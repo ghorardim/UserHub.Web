@@ -4,6 +4,7 @@ using UserHub.Web.Data;
 using UserHub.Web.Middleware;
 using UserHub.Web.Models;
 using UserHub.Web.Services;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -24,6 +25,35 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     })
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddDefaultTokenProviders();
+
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.Zero;
+});
+
+builder.Services.AddOptions<SecurityStampValidatorOptions>()
+    .Configure<IServiceScopeFactory>((options, scopeFactory) =>
+    {
+        options.OnRefreshingPrincipal = async context =>
+        {
+            var userId = context.CurrentPrincipal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+            {
+                context.NewPrincipal = null;
+                return;
+            }
+
+            using var scope = scopeFactory.CreateScope();
+            var userManager = scope.ServiceProvider
+                .GetRequiredService<UserManager<ApplicationUser>>();
+
+            var user = await userManager.FindByIdAsync(userId);
+            if (user == null || user.Status == UserStatus.Blocked)
+            {
+                context.NewPrincipal = null;
+            }
+        };
+    });
 
 builder.Services.ConfigureApplicationCookie(options =>
 {

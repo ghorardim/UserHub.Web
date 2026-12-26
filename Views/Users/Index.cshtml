@@ -56,7 +56,7 @@
             </button>
             <button type="submit"
                     asp-action="DeleteUnverified"
-                    class="btn btn-outline-warning btn-sm"
+                    class="btn btn-outline-dark btn-sm"
                     onclick="return confirm('Delete all unverified users?');">
                 Delete Unverified
             </button>
@@ -116,7 +116,7 @@
                                 </td>
                                 <td>
                                     @(user.LastLoginAt.HasValue
-                                        ? user.LastLoginAt.Value.ToString("yyyy-MM-dd HH:mm")
+                                        ? user.LastLoginAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                                         : "Never")
                                 </td>
                             </tr>
