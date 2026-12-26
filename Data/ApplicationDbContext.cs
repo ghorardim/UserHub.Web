@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using UserHub.Web.Models;
@@ -15,9 +14,16 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     {
         base.OnModelCreating(builder);
 
-        builder.Entity<ApplicationUser>()
-            .HasIndex(user => user.NormalizedEmail)
-            .IsUnique()
-            .HasFilter("[NormalizedEmail] IS NOT NULL");
+        builder.Entity<ApplicationUser>(entity =>
+        {
+            entity.HasIndex(user => user.NormalizedEmail)
+                  .IsUnique()
+                  .HasFilter("[NormalizedEmail] IS NOT NULL");
+
+            entity.HasIndex(user => user.Email)
+                  .IsUnique()
+                  .HasDatabaseName("IX_AspNetUsers_Email_Unique")
+                  .HasFilter("[Email] IS NOT NULL");
+        });
     }
 }
