@@ -47,9 +47,9 @@ public class SmtpAccountEmailSender : IAccountEmailSender
             TextBody = $"Please confirm your account by clicking this link:\n{confirmationLink}"
         }.ToMessageBody();
 
-        // using var logger = new MailKit.ProtocolLogger(Console.OpenStandardOutput());
-        // using var client = new SmtpClient(logger);
-        using var client = new SmtpClient();
+        using var logger = new MailKit.ProtocolLogger(Console.OpenStandardOutput());
+        using var client = new SmtpClient(logger);
+        //using var client = new SmtpClient();
         client.CheckCertificateRevocation = false;
 
         var socketOptions = _settings.Port == 465

@@ -64,7 +64,21 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 
 builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection("Smtp"));
-builder.Services.AddScoped<IAccountEmailSender, SmtpAccountEmailSender>();
+builder.Services.Configure<EmailApiSettings>(builder.Configuration.GetSection("EmailApi"));
+builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection("Smtp"));
+
+var emailProvider = builder.Configuration["EmailApi:Provider"];
+if (string.Equals(emailProvider, "Resend", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddHttpClient<IAccountEmailSender, ResendAccountEmailSender>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(15);
+    });
+}
+else
+{
+    builder.Services.AddTransient<IAccountEmailSender, SmtpAccountEmailSender>();
+}
 
 builder.Services.AddControllersWithViews();
 
