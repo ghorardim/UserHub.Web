@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using UserHub.Web.Models;
 using UserHub.Web.Services;
 using UserHub.Web.ViewModels;
+using Npgsql;
 
 namespace UserHub.Web.Controllers;
 
@@ -199,15 +199,13 @@ public class AccountController : Controller
 
     private static bool IsUniqueEmailViolation(DbUpdateException ex)
     {
-        Exception? current = ex;
-        while (current != null)
+        for (Exception? current = ex; current is not null; current = current.InnerException)
         {
-            if (current is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
+            if (current is PostgresException pgEx &&
+                pgEx.SqlState == PostgresErrorCodes.UniqueViolation) // "23505"
             {
                 return true;
             }
-
-            current = current.InnerException;
         }
 
         return false;

@@ -18,12 +18,13 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         {
             entity.HasIndex(user => user.NormalizedEmail)
                   .IsUnique()
-                  .HasFilter("[NormalizedEmail] IS NOT NULL");
+                  .HasDatabaseName("EmailIndex")
+                  .HasFilter("\"NormalizedEmail\" IS NOT NULL");
 
             entity.HasIndex(user => user.Email)
                   .IsUnique()
                   .HasDatabaseName("IX_AspNetUsers_Email_Unique")
-                  .HasFilter("[Email] IS NOT NULL");
+                  .HasFilter("\"Email\" IS NOT NULL");
         });
     }
 }
